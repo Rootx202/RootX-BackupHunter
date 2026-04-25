@@ -1,0 +1,17 @@
+# RootX-BackupHunter Dependencies
+# Core
+aiohttp>=3.8.0
+aiofiles>=23.0.0
+
+# CLI
+click>=8.0.0
+rich>=13.0.0
+colorama>=0.4.6
+
+# Utilities
+pyyaml>=6.0
+python-dotenv>=1.0.0
+
+# Optional - for advanced features
+# playwright>=1.40.0  # For screenshot evidence
+# pillow>=10.0.0      # For image processing

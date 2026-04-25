@@ -1,0 +1,27 @@
+version: '3.8'
+
+services:
+  backup-hunter:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: rootx/backup-hunter:latest
+    container_name: rootx-backup-hunter
+    volumes:
+      - ../reports:/app/reports
+      - ../wordlists:/app/wordlists
+    network_mode: host
+    command: ["--help"]
+
+  # Optional: Redis for caching (advanced mode)
+  redis:
+    image: redis:7-alpine
+    container_name: rootx-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+
+volumes:
+  redis_data:
