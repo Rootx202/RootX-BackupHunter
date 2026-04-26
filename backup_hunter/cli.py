@@ -56,8 +56,8 @@ For more information: https://github.com/Rootx202/RootX-BackupHunter
     parser.add_argument(
         "-f", "--format",
         choices=["json", "csv", "html", "markdown", "md", "txt"],
-        default="json",
-        help="Format for the output file (default: %(default)s). Supported: JSON, CSV, HTML, Markdown, and Plain Text."
+        default=None,
+        help="Format for the output file. If not specified, it is detected from the file extension or defaults to JSON."
     )
 
     # Performance options
@@ -352,6 +352,18 @@ async def run_scan(args: argparse.Namespace) -> None:
 
     try:
         for target in targets:
+            # Detect output format
+            output_format = args.format
+            if not output_format and args.output:
+                ext = Path(args.output).suffix.lower().lstrip(".")
+                if ext in ["json", "csv", "html", "md", "txt"]:
+                    output_format = ext
+                elif ext == "markdown":
+                    output_format = "markdown"
+            
+            if not output_format:
+                output_format = "json"
+
             # Create config
             config = HunterConfig(
                 target=target,
@@ -369,7 +381,7 @@ async def run_scan(args: argparse.Namespace) -> None:
                 random_agent=args.random_agent or args.stealth,
                 stealth=args.stealth,
                 output_path=Path(args.output) if args.output else None,
-                output_format=args.format,
+                output_format=output_format,
                 generate_report=args.bug_bounty,
                 report_template=args.bb_platform,
                 recursive=args.recursive,
@@ -425,8 +437,8 @@ async def run_scan(args: argparse.Namespace) -> None:
                     reporter.generate_bug_bounty_report(output_path, args.bb_platform)
                     print_colored(f"\n  [+] Bug bounty report saved: {output_path}", "green")
                 else:
-                    reporter.generate(output_path, args.format)
-                    print_colored(f"\n  [+] Report saved: {output_path}", "green")
+                    reporter.generate(output_path, output_format)
+                    print_colored(f"\n  [+] Report saved ({output_format.upper()}): {output_path}", "green")
 
             # Print summary
             print("\n" + "=" * 70)
