@@ -9,18 +9,15 @@
 
 ## Installation Methods
 
-### Method 1: pip (Recommended)
-
-```bash
-pip install rootx-backup-hunter
-```
-
-### Method 2: From Source
+### Method 1: From Source (Recommended)
 
 ```bash
 git clone https://github.com/Rootx202/RootX-BackupHunter.git
 cd RootX-BackupHunter
-pip install -e .
+python -m venv venv
+.\venv\Scripts\activate  #for windows
+source venv/bin/activate  #for linux
+pip install -r requirements.txt
 ```
 
 ### Method 3: Docker
@@ -35,12 +32,12 @@ docker pull rootx/backup-hunter:latest
 backup-hunter --version
 ```
 
-## Troubleshooting
-
 ### Permission Denied
 
+If you encounter permission issues, use the `--user` flag:
+
 ```bash
-pip install --user rootx-backup-hunter
+pip install --user -r requirements.txt
 ```
 
 ### Module Not Found

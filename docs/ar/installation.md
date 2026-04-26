@@ -9,18 +9,15 @@
 
 ## طرق التثبيت
 
-### الطريقة 1: pip (موصى بها)
-
-```bash
-pip install rootx-backup-hunter
-```
-
-### الطريقة 2: من المصدر
+### الطريقة 1: من المصدر (موصى بها)
 
 ```bash
 git clone https://github.com/Rootx202/RootX-BackupHunter.git
 cd RootX-BackupHunter
-pip install -e .
+python -m venv venv
+.\venv\Scripts\activate  #for windows
+source venv/bin/activate  #for linux
+pip install -r requirements.txt
 ```
 
 ### الطريقة 3: Docker

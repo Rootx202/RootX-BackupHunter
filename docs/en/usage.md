@@ -5,43 +5,83 @@
 ### Single Target
 
 ```bash
-backup-hunter -u https://example.com
+python backup_hunter.py -u https://example.com
+```
+
+### Multi-Target Scanning
+
+Scan multiple targets from a file:
+
+```bash
+python backup_hunter.py -L targets.txt
 ```
 
 ### Multiple Output Formats
 
 ```bash
 # JSON
-backup-hunter -u https://example.com -o report.json
+python backup_hunter.py -u https://example.com -o report.json
 
 # HTML Dashboard
-backup-hunter -u https://example.com -o report.html -f html
+python backup_hunter.py -u https://example.com -o report.html -f html
 
 # CSV
-backup-hunter -u https://example.com -o report.csv -f csv
+python backup_hunter.py -u https://example.com -o report.csv -f csv
 ```
 
-## Advanced Scanning
+## Advanced Discovery
+
+### Recursive Scanning
+
+Automatically scan discovered directories:
+
+```bash
+python backup_hunter.py -u https://example.com -r
+```
+
+### Deep Content Analysis
+
+Verify file types using magic numbers to reduce false positives:
+
+```bash
+python backup_hunter.py -u https://example.com -da
+```
+
+### Secret Extraction
+
+Automatically extract API keys and secrets (AWS, Google, DB Passwords) from found files:
+
+```bash
+python backup_hunter.py -u https://example.com -es
+```
+
+### Real-time Web Dashboard
+
+Monitor progress and findings via a modern web interface:
+
+```bash
+python backup_hunter.py -u https://example.com -db
+```
+
+## Advanced Configuration
 
 ### High Performance
 
 ```bash
-backup-hunter -u https://example.com -t 200 --timeout 5
+python backup_hunter.py -u https://example.com -t 200 -T 5
 ```
 
 ### Stealth Mode
 
 ```bash
-backup-hunter -u https://example.com \
-  --proxy http://127.0.0.1:8080 \
-  --delay 1.5 \
-  --user-agent "Mozilla/5.0 ..."
-```
+# Using integrated stealth mode
+python backup_hunter.py -u https://example.com -sl -ra
 
-### Smart Detection
-
-```bash
-backup-hunter -u https://example.com --smart
+# Manual stealth configuration
+python backup_hunter.py -u https://example.com \
+  -p http://127.0.0.1:8080 \
+  -d 1.5 \
+  -a "Mozilla/5.0 ..."
 ```
 
 ## Bug Bounty Mode
@@ -49,16 +89,20 @@ backup-hunter -u https://example.com --smart
 ### HackerOne Report
 
 ```bash
-backup-hunter -u https://example.com \
-  --bug-bounty \
-  --bb-platform hackerone \
+python backup_hunter.py -u https://example.com \
+  -b \
+  -bp hackerone \
   -o report.md
 ```
 
-## Custom Wordlists
+## Maintenance
+
+### Update Wordlists
+
+Keep your wordlists up-to-date with the official repository:
 
 ```bash
-backup-hunter -u https://example.com -w custom.txt
+python backup_hunter.py -up
 ```
 
 ## Docker Usage
