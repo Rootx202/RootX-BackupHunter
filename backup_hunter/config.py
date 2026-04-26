@@ -60,6 +60,11 @@ class HunterConfig:
     header_analysis: bool = True
     random_agent: bool = False
     stealth: bool = False
+    recursive: bool = False
+    deep_analysis: bool = False
+    extract_secrets: bool = False
+    dashboard: bool = False
+    target_list: Optional[Path] = None
 
     @classmethod
     def from_dict(cls, config_dict: dict) -> "HunterConfig":

@@ -11,7 +11,7 @@ import random
 
 from .core import BackupHunter, BackupFinding
 from .config import HunterConfig
-from .utils import normalize_url, get_domain, generate_backup_variations
+from .utils import normalize_url, get_domain, generate_backup_variations, print_colored
 from .wordlist import WordlistManager
 
 
@@ -263,8 +263,83 @@ class AsyncScanner:
         print(f"[+] Target: {self.target}")
         print(f"[+] Threads: {self.config.threads}")
         print(f"[+] Timeout: {self.config.timeout}s")
+        print(f"[+] Retries: {self.config.retries}")
+        print(f"[+] Status Codes: {', '.join(map(str, self.config.status_codes))}")
+        
+        # Additional settings
+        if self.config.delay > 0:
+            print(f"[+] Delay: {self.config.delay}s")
+        if self.config.proxy:
+            print(f"[+] Proxy: {self.config.proxy}")
+            
+        print(f"[+] Smart Mode: {'Enabled' if smart_mode else 'Disabled'}")
+        print(f"[+] Stealth Mode: {'Enabled' if self.config.stealth else 'Disabled'}")
+        print(f"[+] Random Agent: {'Enabled' if self.config.random_agent else 'Disabled'}")
+        print(f"[+] Follow Redirects: {'Enabled' if self.config.allow_redirects else 'Disabled'}")
+        print(f"[+] Verify SSL: {'Enabled' if self.config.verify_ssl else 'Disabled'}")
+        
+        if self.config.min_content_length > 0:
+            print(f"[+] Min Size: {self.config.min_content_length} bytes")
+            
+        if self.config.output_path:
+            print(f"[+] Output File: {self.config.output_path}")
+            print(f"[+] Output Format: {self.config.output_format.upper()}")
+            
+        if self.config.generate_report:
+            print(f"[+] Bug Bounty Report: {self.config.report_template.upper()}")
+            
+        if self.config.recursive:
+            print(f"[+] Recursive Scanning: Enabled")
+        if self.config.deep_analysis:
+            print(f"[+] Deep Analysis: Enabled")
+        if self.config.extract_secrets:
+            print(f"[+] Secret Extraction: Enabled")
+        if self.config.dashboard:
+            print(f"[+] Dashboard: http://127.0.0.1:8000")
+            
         print("=" * 60)
 
+        # Dashboard initialization
+        if self.config.dashboard:
+            try:
+                from .dashboard import stats as dashboard_stats, findings as dashboard_findings
+                dashboard_stats["target"] = self.target
+                dashboard_stats["total"] = len(urls)
+                dashboard_stats["status"] = "Scanning..."
+                
+                def dashboard_callback(finding):
+                    dashboard_findings.append(finding.to_dict())
+                self.add_callback(dashboard_callback)
+            except ImportError:
+                print_colored("[!] Dashboard dependencies (FastAPI/Uvicorn) not found.", "yellow")
+
         async with BackupHunter(self.config) as hunter:
-            self.findings = await hunter.scan(urls)
+            # Progress tracking for dashboard
+            def progress_callback():
+                if self.config.dashboard:
+                    from .dashboard import stats as dashboard_stats
+                    dashboard_stats["progress"] += 1
+            
+            # Pass callback to hunter (need to update hunter.scan to accept it)
+            findings = await hunter.scan(urls, on_progress=progress_callback if self.config.dashboard else None)
+            
+            # Recursive scanning
+            if self.config.recursive:
+                # Detect directories (ending in / with 200 or 403 status)
+                dirs = [f.url for f in findings if f.url.endswith("/") and f.status_code in [200, 403]]
+                
+                if dirs:
+                    print_colored(f"\n[*] Discovered {len(dirs)} directories. Starting recursive scan...", "cyan")
+                    for dir_url in dirs:
+                        print_colored(f"  [>] Scanning directory: {dir_url}", "blue")
+                        # Create sub-scanner for the directory
+                        sub_config = HunterConfig(**{k: v for k, v in self.config.__dict__.items() if k != 'target'})
+                        sub_config.target = dir_url
+                        sub_config.recursive = False  # Avoid infinite loops, only 1 level deep for now
+                        
+                        sub_scanner = AsyncScanner(sub_config)
+                        sub_findings = await sub_scanner.run(wordlist_paths, smart_mode)
+                        findings.extend(sub_findings)
+
+            self.findings = findings
             return self.findings

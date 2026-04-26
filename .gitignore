@@ -61,7 +61,17 @@ logs/
 # Docker
 .dockerignore
 
-# Misc
-*.bak
-*.backup
-*.old
+# Scan Results
+*.json
+*.csv
+*.html
+*.md
+*.txt
+# But keep project docs and configs
+!README.md
+!LICENSE
+!setup.py
+!requirements.txt
+!SECURITY.md
+!CODE_OF_CONDUCT.md
+!CONTRIBUTING.md

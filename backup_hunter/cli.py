@@ -12,7 +12,10 @@ from .config import HunterConfig
 from .scanner import AsyncScanner
 from .reporter import ReportGenerator
 from .utils import print_banner, print_colored, normalize_url
-
+import socket
+import aiohttp
+import asyncio
+from pathlib import Path
 
 def create_parser() -> argparse.ArgumentParser:
     """Create argument parser"""
@@ -25,19 +28,24 @@ Examples:
   %(prog)s -u https://example.com
   %(prog)s -u https://example.com -o results.json -f json
   %(prog)s -u https://example.com -t 100 --smart
-  %(prog)s -u https://example.com -w custom_wordlist.txt
-  %(prog)s -u https://example.com --bug-bounty -o report.md
-  %(prog)s -u https://example.com --proxy http://127.0.0.1:8080
+  %(prog)s -u https://example.com --recursive --extract-secrets
+  %(prog)s -L targets.txt --dashboard
+  %(prog)s -u https://example.com --da --fr
+  %(prog)s --update
 
 For more information: https://github.com/Rootx202/RootX-BackupHunter
         """
     )
 
-    # Required arguments
-    parser.add_argument(
+    # Target options
+    target_group = parser.add_argument_group("Target Options")
+    target_group.add_argument(
         "-u", "--url",
-        required=True,
-        help="Target URL to scan (e.g., https://example.com). This is the base URL where the tool will look for backup files."
+        help="Target URL to scan (e.g., https://example.com)."
+    )
+    target_group.add_argument(
+        "-L", "--list",
+        help="Path to a file containing a list of target URLs to scan (one per line)."
     )
 
     # Output options
@@ -110,8 +118,9 @@ For more information: https://github.com/Rootx202/RootX-BackupHunter
         help="Enable stealth mode. Automatically enables random User-Agents and adds randomized delays between requests to mimic human behavior."
     )
     parser.add_argument(
-        "-l", "--follow-redirects",
+        "--fr", "--follow-redirects",
         action="store_true",
+        dest="follow_redirects",
         help="Follow HTTP redirects (status codes 3xx). Useful if the target moves backup files to a different location."
     )
     parser.add_argument(
@@ -148,6 +157,34 @@ For more information: https://github.com/Rootx202/RootX-BackupHunter
         help="Platform-specific template for the bug bounty report (default: %(default)s)."
     )
 
+    # Advanced options
+    advanced_group = parser.add_argument_group("Advanced Options")
+    advanced_group.add_argument(
+        "-r", "--recursive",
+        action="store_true",
+        help="Enable recursive scanning when directories are discovered."
+    )
+    advanced_group.add_argument(
+        "-da", "--deep-analysis",
+        action="store_true",
+        help="Enable deep content analysis to verify file types and reduce false positives."
+    )
+    advanced_group.add_argument(
+       "-es", "--extract-secrets",
+        action="store_true",
+        help="Automatically extract API keys and secrets from discovered files (e.g., .env, config.php)."
+    )
+    advanced_group.add_argument(
+        "-db", "--dashboard",
+        action="store_true",
+        help="Launch a real-time web dashboard to monitor the scan progress."
+    )
+    advanced_group.add_argument(
+        "-up", "--update",
+        action="store_true",
+        help="Update the tool's wordlists from the official GitHub repository."
+    )
+
     # Other options
     parser.add_argument(
         "-v", "--verbose",
@@ -155,7 +192,7 @@ For more information: https://github.com/Rootx202/RootX-BackupHunter
         help="Enable verbose output mode. Displays detailed information about each request and any errors encountered."
     )
     parser.add_argument(
-        "--version",
+        "-V", "--version",
         action="version",
         version="%(prog)s 1.0.0"
     )
@@ -170,9 +207,21 @@ For more information: https://github.com/Rootx202/RootX-BackupHunter
 
 def validate_args(args: argparse.Namespace) -> bool:
     """Validate command line arguments"""
-    # Validate URL
-    if not args.url.startswith(("http://", "https://")):
+    # If update, no target needed
+    if args.update:
+        return True
+
+    # Validate URL or List
+    if not args.url and not args.list:
+        print_colored("[!] Error: Either --url or --list must be provided.", "red")
+        return False
+
+    if args.url and not args.url.startswith(("http://", "https://")):
         print_colored("[!] Error: URL must start with http:// or https://", "red")
+        return False
+    
+    if args.list and not Path(args.list).exists():
+        print_colored(f"[!] Error: Target list file not found: {args.list}", "red")
         return False
 
     # Validate threads
@@ -193,93 +242,209 @@ def validate_args(args: argparse.Namespace) -> bool:
     return True
 
 
-async def run_scan(args: argparse.Namespace) -> None:
-    """Run the backup file scan"""
+async def update_wordlists():
+    BASE_URL = "https://raw.githubusercontent.com/Rootx202/RootX-BackupHunter/main/backup_hunter/wordlists/"
+    FILES = [
+        "archive.txt",
+        "common_paths.txt",
+        "database.txt",
+        "extensions.txt",
+        "filenames.txt",
+        "source_code.txt",
+        "useragents.txt"
+    ]
 
-    # Create config
-    config = HunterConfig(
-        target=args.url,
-        threads=args.threads,
-        timeout=args.timeout,
-        delay=args.delay,
-        user_agent=args.user_agent,
-        follow_redirects=args.follow_redirects,
-        verify_ssl=args.verify_ssl,
-        proxy=args.proxy,
-        status_codes=args.status_codes,
-        min_content_length=args.min_size,
-        verbose=args.verbose,
-        random_agent=args.random_agent or args.stealth,
-        stealth=args.stealth,
+    wordlist_dir = Path(__file__).parent / "wordlists"
+    wordlist_dir.mkdir(exist_ok=True)
+
+    print("[*] Starting wordlist update process...")
+
+    connector = aiohttp.TCPConnector(
+        family=socket.AF_INET,
+        force_close=True
     )
 
-    # Apply stealth defaults
-    if args.stealth:
-        if config.delay == 0.0:
-            config.delay = 1.0  # Set minimum delay for stealth
-        if config.threads > 10:
-            config.threads = 10  # Reduce threads for stealth
+    timeout = aiohttp.ClientTimeout(
+        total=15,
+        connect=10,
+        sock_connect=10,
+        sock_read=10
+    )
 
-    # Handle smart mode
-    smart_mode = args.smart and not args.no_smart
+    async with aiohttp.ClientSession(connector=connector, timeout=timeout) as session:
 
-    # Create scanner
-    scanner = AsyncScanner(config)
+        for file in FILES:
+            local_file = wordlist_dir / file
 
-    # Load custom wordlist if provided
-    wordlist_paths = None
-    if args.wordlist:
-        wordlist_paths = [Path(args.wordlist)]
+            if local_file.exists():
+                print(f"[CACHE] {file} → loaded from local storage")
+                continue
 
-    # Run scan
+            url = BASE_URL + file
+            success = False
+
+            for attempt in range(3):
+                try:
+                    async with session.get(url) as response:
+
+                        if response.status == 200:
+                            local_file.write_bytes(await response.read())
+                            print(f"[OK] {file} → downloaded successfully")
+                            success = True
+                            break
+
+                        elif response.status == 404:
+                            print(f"[NOT FOUND] {file} → file does not exist on server")
+                            break
+
+                        elif response.status >= 500:
+                            print(f"[SERVER ERROR] {file} → GitHub server issue ({response.status})")
+                            break
+
+                        else:
+                            print(f"[FAILED] {file} → unexpected HTTP status ({response.status})")
+                            break
+
+                except aiohttp.ClientConnectorError:
+                    print(f"[NETWORK ERROR] {file} → cannot connect to GitHub (DNS or network issue)")
+                except asyncio.TimeoutError:
+                    print(f"[TIMEOUT] {file} → request took too long (retrying...)")
+                except Exception as e:
+                    print(f"[UNEXPECTED ERROR] {file} → {type(e).__name__}: {e}")
+
+                await asyncio.sleep(2)
+
+            if not success and not local_file.exists():
+                print(f"[SKIPPED] {file} → using fallback (no cached version available)")
+
+
+async def run_scan(args: argparse.Namespace) -> None:
+    """Run the backup file scan"""
+    # Handle update
+    if args.update:
+        await update_wordlists()
+        return
+
+    # Handle single target or list
+    targets = []
+    if args.url:
+        targets.append(args.url)
+    if args.list:
+        try:
+            with open(args.list, "r") as f:
+                targets.extend([line.strip() for line in f if line.strip()])
+        except Exception as e:
+            print_colored(f"[!] Error reading targets list: {e}", "red")
+            return
+
+    if not targets:
+        print_colored("[!] No targets found to scan.", "red")
+        return
+
+    # Start dashboard if requested
+    if args.dashboard:
+        try:
+            from .dashboard import start_dashboard
+            start_dashboard()
+        except ImportError:
+            print_colored("[!] Error: FastAPI and Uvicorn are required for the dashboard. Install them with: pip install fastapi uvicorn", "red")
+            args.dashboard = False
+
     try:
-        findings = await scanner.run_with_progress(wordlist_paths, smart_mode)
+        for target in targets:
+            # Create config
+            config = HunterConfig(
+                target=target,
+                threads=args.threads,
+                timeout=args.timeout,
+                delay=args.delay,
+                user_agent=args.user_agent,
+                follow_redirects=args.follow_redirects,
+                allow_redirects=args.follow_redirects,
+                verify_ssl=args.verify_ssl,
+                proxy=args.proxy,
+                status_codes=args.status_codes,
+                min_content_length=args.min_size,
+                verbose=args.verbose,
+                random_agent=args.random_agent or args.stealth,
+                stealth=args.stealth,
+                output_path=Path(args.output) if args.output else None,
+                output_format=args.format,
+                generate_report=args.bug_bounty,
+                report_template=args.bb_platform,
+                recursive=args.recursive,
+                deep_analysis=args.deep_analysis,
+                extract_secrets=args.extract_secrets,
+                dashboard=args.dashboard,
+            )
 
-        # Print results
-        print("\n" + "=" * 70)
-        print_colored("  SCAN RESULTS", "cyan")
-        print("=" * 70)
+            # Handle smart mode
+            smart_mode = args.smart and not args.no_smart
 
-        if not findings:
-            print_colored("\n  [+] No backup files found.", "green")
-        else:
-            print(f"\n  [+] Found {len(findings)} backup file(s):\n")
+            # Create scanner
+            scanner = AsyncScanner(config)
 
-            for i, finding in enumerate(findings, 1):
-                print(f"  [{i}] {finding}")
-                print()
+            # Load custom wordlist if provided
+            wordlist_paths = None
+            if args.wordlist:
+                wordlist_paths = [Path(args.wordlist)]
 
-        # Generate report
-        if args.output:
-            output_path = Path(args.output)
-            output_path.parent.mkdir(parents=True, exist_ok=True)
+            # Run scan
+            try:
+                findings = await scanner.run_with_progress(wordlist_paths, smart_mode)
+            except Exception as e:
+                print_colored(f"\n[!] Error during scan of {target}: {e}", "red")
+                continue
 
-            reporter = ReportGenerator(findings, args.url)
+            # Print results
+            print("\n" + "=" * 70)
+            print_colored(f"  SCAN RESULTS FOR: {target}", "cyan")
+            print("=" * 70)
 
-            if args.bug_bounty:
-                reporter.generate_bug_bounty_report(output_path, args.bb_platform)
-                print_colored(f"\n  [+] Bug bounty report saved: {output_path}", "green")
+            if not findings:
+                print_colored("\n  [+] No backup files found.", "green")
             else:
-                reporter.generate(output_path, args.format)
-                print_colored(f"\n  [+] Report saved: {output_path}", "green")
+                print(f"\n  [+] Found {len(findings)} backup file(s):\n")
 
-        # Print summary
-        stats = scanner.findings
-        print("\n" + "=" * 70)
-        print_colored("  SUMMARY", "cyan")
-        print("=" * 70)
+                for i, finding in enumerate(findings, 1):
+                    print(f"  [{i}] {finding}")
+                    print()
 
-        severity_counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
-        for f in findings:
-            if f.severity in severity_counts:
-                severity_counts[f.severity] += 1
+            # Generate report
+            if args.output:
+                output_path = Path(args.output)
+                if len(targets) > 1:
+                    # Add target name to output file if multiple targets
+                    target_slug = target.replace("https://", "").replace("http://", "").replace("/", "_").replace(":", "_")
+                    output_path = output_path.parent / f"{target_slug}_{output_path.name}"
+                
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                reporter = ReportGenerator(findings, target)
 
-        print(f"\n  Total Findings: {len(findings)}")
-        print(f"  Critical:       {severity_counts['CRITICAL']}")
-        print(f"  High:           {severity_counts['HIGH']}")
-        print(f"  Medium:         {severity_counts['MEDIUM']}")
-        print(f"  Low:            {severity_counts['LOW']}")
-        print("\n" + "=" * 70)
+                if args.bug_bounty:
+                    reporter.generate_bug_bounty_report(output_path, args.bb_platform)
+                    print_colored(f"\n  [+] Bug bounty report saved: {output_path}", "green")
+                else:
+                    reporter.generate(output_path, args.format)
+                    print_colored(f"\n  [+] Report saved: {output_path}", "green")
+
+            # Print summary
+            print("\n" + "=" * 70)
+            print_colored("  SUMMARY", "cyan")
+            print("=" * 70)
+
+            severity_counts = {"CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0, "INFO": 0}
+            for f in findings:
+                if f.severity in severity_counts:
+                    severity_counts[f.severity] += 1
+
+            print(f"\n  Total Findings: {len(findings)}")
+            print(f"  Critical:       {severity_counts['CRITICAL']}")
+            print(f"  High:           {severity_counts['HIGH']}")
+            print(f"  Medium:         {severity_counts['MEDIUM']}")
+            print(f"  Low:            {severity_counts['LOW']}")
+            print("\n" + "=" * 70)
+            print("\n" + "=" * 70)
 
     except KeyboardInterrupt:
         print_colored("\n\n[!] Scan interrupted by user.", "yellow")

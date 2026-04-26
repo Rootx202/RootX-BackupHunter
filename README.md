@@ -43,7 +43,9 @@
 - 📁 **Massive Wordlists**: Includes curated lists for common paths, databases, source code, and archives.
 - 🎯 **CMS Detection**: Specialized patterns for WordPress, Joomla, Drupal, Laravel, and Django.
 - 🛡️ **Stealth System**: Integrated User-Agent rotation and randomized delays to bypass WAFs.
-- 📊 **Rich Output**: Generates beautiful HTML dashboards, JSON, CSV, and Markdown reports.
+- 📊 **Real-time Dashboard**: Monitor scan progress and findings via a modern web interface.
+- 🔍 **Deep Analysis**: Verifies file magic numbers and extracts secrets (API keys, passwords) automatically.
+- 🔄 **Recursive Scanning**: Automatically scans subdirectories discovered during the process.
 - 🐛 **Bug Bounty Ready**: One-click generation of professional HackerOne/Bugcrowd reports.
 
 ---
@@ -57,9 +59,6 @@ Ensure you have **Python 3.8+** installed.
 ```bash
 git clone https://github.com/Rootx202/RootX-BackupHunter.git
 cd RootX-BackupHunter
-python -m venv venv
-source venv/bin/activate for linux and macos
-venv\Scripts\activate for windows
 pip install -r requirements.txt
 ```
 
@@ -79,8 +78,9 @@ python backup_hunter.py -u https://example.com
 ### Targeting Options
 | Option | Description | Example |
 |--------|-------------|---------|
-| `-u`, `--url` | **(Required)** The target URL to scan. | `-u https://target.com` |
-| `--status-codes` | HTTP codes to consider as a "find" (Default: 200, 301, 302, 403). | `--status-codes 200 403` |
+| `-u`, `--url` | The target URL to scan (Base URL). | `-u https://target.com` |
+| `-L`, `--list` | File containing a list of target URLs (one per line). | `-L targets.txt` |
+| `-c`, `--status-codes` | HTTP codes to consider as a "find" (Default: 200, 301, 302, 403). | `-c 200 403` |
 | `-m`, `--min-size` | Minimum content length (bytes) to report. | `-m 500` |
 
 ### Performance & Timing
@@ -95,7 +95,7 @@ python backup_hunter.py -u https://example.com
 |--------|-------------|---------|
 | `-a`, `--user-agent` | Set a custom User-Agent string. | `-a "MyCustomBot/1.0"` |
 | `-p`, `--proxy` | Route traffic through a proxy (HTTP/SOCKS). | `-p http://127.0.0.1:8080` |
-| `-l`, `--follow-redirects` | Follow HTTP 3xx redirects. | `-l` |
+| `--fr`, `--follow-redirects` | Follow HTTP 3xx redirects. | `--fr` |
 | `-k`, `--verify-ssl` | Enable SSL certificate verification. | `-k` |
 
 ### Wordlist & Discovery
@@ -105,6 +105,15 @@ python backup_hunter.py -u https://example.com
 | `-s`, `--smart` | **(Default)** Enable smart variation generation. | `-s` |
 | `-ns`, `--no-smart` | Disable smart mode (only scan wordlist). | `-ns` |
 
+### Advanced Options
+| Option | Description | Example |
+|--------|-------------|---------|
+| `-r`, `--recursive` | Enable recursive scanning when directories are found. | `-r` |
+| `-da`, `--deep-analysis` | Verify file types using magic numbers to reduce false positives. | `-da` |
+| `-es`, `--extract-secrets` | Automatically extract API keys and secrets (AWS, Google, etc). | `-es` |
+| `-db`, `--dashboard` | Launch a real-time web dashboard (http://127.0.0.1:8000). | `-db` |
+| `-up`, `--update` | Update wordlists from the official GitHub repository. | `-up` |
+
 ### Output & Reporting
 | Option | Description | Example |
 |--------|-------------|---------|
@@ -113,47 +122,44 @@ python backup_hunter.py -u https://example.com
 | `-b`, `--bug-bounty` | Generate a professional bug bounty report. | `-b` |
 | `-bp`, `--bb-platform` | Platform format (`hackerone`, `bugcrowd`). | `-bp hackerone` |
 | `-v`, `--verbose` | Enable detailed output for every request. | `-v` |
+| `-V`, `--version` | Show tool version information. | `-V` |
 | `-nb`, `--no-banner` | Hide the startup ASCII art banner. | `-nb` |
 
 ### Stealth & Protection
 | Option | Description | Example |
 |--------|-------------|---------|
 | `-ra`, `--random-agent` | Rotate User-Agent for every single request. | `-ra` |
-| `-sl`, `--stealth` | **Stealth Mode**: Enables random UA + random delays + low threads. | `-sl` |
+| `-sl`, `--stealth` | **Stealth Mode**: Enables random UA + random delays + jitter. | `-sl` |
 
 ---
 
 ## 💡 Practical Examples
 
-### 1. High Speed Recon
-Scan with 200 threads and save results to an interactive HTML dashboard:
+### 1. Professional Bug Bounty Workflow
+Scan a target with deep analysis, secret extraction, and recursive scanning, all monitored via the live dashboard:
 ```bash
-python backup_hunter.py -u https://example.com -t 200 -f html -o dashboard.html
+python backup_hunter.py -u https://example.com -r -da -es -db
 ```
 
-### 2. Stealthy Evasion
-Bypass WAFs and rate limits using Stealth Mode and random User-Agents:
+### 2. Multi-Target Mass Recon
+Scan a list of domains and save individual reports for each target:
+```bash
+python backup_hunter.py -L targets.txt -o reports/
+```
+
+### 3. Stealthy Evasion (WAF Bypass)
+Use stealth mode with randomized delays and random User-Agents:
 ```bash
 python backup_hunter.py -u https://example.com -sl -ra
 ```
 
-### 3. Bug Bounty Hunting
-Generate a HackerOne-ready report for found backup files:
+### 4. Custom Filtered Scan
+Find files larger than 1MB with specific status codes:
 ```bash
-python backup_hunter.py -u https://example.com -b -bp hackerone -o report.md
+python backup_hunter.py -u https://example.com -m 1048576 -c 200
 ```
 
-### 4. Custom Wordlist Scan
-Only scan specific paths from your own file without smart variations:
-```bash
-python backup_hunter.py -u https://example.com -w my_paths.txt -ns
-```
-
-### 5. Proxy & Burp Suite Integration
-Route all scanning traffic through Burp Suite for manual analysis:
-```bash
-python backup_hunter.py -u https://example.com -p http://127.0.0.1:8080 -k
-```
+---
 
 ---
 
