@@ -59,6 +59,9 @@ Ensure you have **Python 3.8+** installed.
 ```bash
 git clone https://github.com/Rootx202/RootX-BackupHunter.git
 cd RootX-BackupHunter
+python -m venv venv
+source venv/bin/activate  #for linux
+.\venv\Scripts\activate   #for windows
 pip install -r requirements.txt
 ```
 
